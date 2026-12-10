@@ -40,7 +40,8 @@ extensions = ['sphinx.ext.doctest',
     'sphinx.ext.mathjax',
     'chinese_space',
     'dtag',
-    'cnote']
+    'cnote',
+    'sphinxcontrib.mermaid']
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['_templates']
@@ -116,6 +117,28 @@ html_theme_options = {
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ['_static']
+
+
+# -- Options for Mermaid diagrams (sphinxcontrib-mermaid) ------------------
+#
+# 文档里用 ``.. mermaid::`` 写图。HTML 中的图由读者浏览器里的 mermaid.js 渲染，所以
+# mermaid.js 的加载地址必须对读者可达：扩展默认的 cdn.jsdelivr.net 在国内不可达，
+# 这里换成 jsdelivr 的 fastly 镜像（mermaid_use_local 接受完整 URL）。升级 mermaid
+# 只改版本号。PDF/LaTeX 输出需要另装 mermaid-cli（mmdc），否则图会被丢弃。
+_mermaid_cdn = 'https://fastly.jsdelivr.net/npm'
+mermaid_use_local = _mermaid_cdn + '/mermaid@11.12.1/dist/mermaid.esm.min.mjs'
+# 只有开启缩放（mermaid_d3_zoom 或某个图的 :zoom: 选项）时才会加载 d3
+d3_use_local = _mermaid_cdn + '/d3@7.9.0/dist/d3.min.js'
+
+# 按图自身大小显示，过宽时缩到正文栏宽（扩展默认把每张图拉成 100% x 500px 的盒子）。
+mermaid_width = 'auto'
+mermaid_height = 'auto'
+# useMaxWidth 为真时 mermaid 不把自然尺寸写进 svg，上面的 auto 会退化成拉满栏宽，所以
+# 按图类型逐个关掉（classDiagram 的渲染器误读 state 配置，state 这项不能删）。
+mermaid_config = {name: {'useMaxWidth': False} for name in (
+    'flowchart', 'sequence', 'class', 'state', 'er', 'gantt', 'journey', 'pie',
+    'requirement', 'timeline', 'mindmap', 'gitGraph', 'c4', 'sankey', 'block',
+    'architecture', 'radar', 'packet', 'quadrantChart', 'xyChart', 'kanban')}
 
 # Custom sidebar templates, must be a dictionary that maps document names
 # to template names.
