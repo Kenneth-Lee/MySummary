@@ -174,10 +174,8 @@ ollama，但在不同视图中，我们提取的是不同的特征，我们只�
 
 我们常常有个误区：觉得“我有了所有的信息，我就可以推理这个系统的下一步走向”。这
 是你的大脑（推理系统）“脑补”出来的。其实你的推理系统非常简单（AI也一样），你只
-是用有限的要素去穷举所有的逻辑组合而已（比如三段式论证），而逻辑定义本身（比如
-“猫有尾巴”，“猫会抓老鼠”，“ollama是个命令”），这些概念都是你隐层推理的直接认知，
-不是严格的推理。你是以为你三段式论证中使用的结论，包含了细节，所以你是用全部细
-节进行推理，其实你仅仅用了总结的特征进行推理，不是用那些细节进行推理。
+是用有限的要素去穷举所有的逻辑组合而已，而逻辑定义本身（比如“猫有尾巴”，“猫会
+抓老鼠”，“ollama是个命令”），这些概念都是你隐层推理的直接认知，不是严格的推理。
 
 所以，不要认为视图减少了信息，不严谨，所以不可接受。这是推理的正常形式，我们在
 这里比的就是我们隐层的能力，不是推理的能力。这个世界唯一严格的推理是世界时间线
@@ -372,83 +370,82 @@ AI）自己都不见得知道什么意思。而设计，特别是高层设计，
 过程中可以观察世界的“真实”形态，和机器人理解的形态：
 
 .. image:: _static/nm-paste-用一个例子深入解释视图建模要领-20261211-141750-acd4bb17.png
+   :width: 1020px
 
 这个描述能给我们一些感官印象，但抽象太高，我们没法看到那个度。一个最基本的问题：
 你说有一个世界状态（WS），我们都知道你不可能是是个真实世界，所以你是用什么方式建
 模这个世界？点阵？3D模型？你有光源？你模拟光追效果吗？你模拟触感，摩擦力这些要素
 吗？
 
-没有这个认识，上面的使用逻辑全当科普（不需要指导实践，只是用来茶余饭后“解释”用的
-，就叫“科普”），无法指导我们维护这个代码。
+没有这个认识，上面的使用逻辑全当科普，无法指导我们维护这个代码。
 
-为此我们就需要落地到一个已知的，成熟稳定的概念空间。这个深入一点，就会看到它的基
-础是MuJoCo。这是一个开源机器人模拟程序，通过刚体和关节等对象描述一个世界，不少真
-实机器人都提供兼容它的实体定义（称为MJCF），以便可以最直接在MuJoCo中模拟好机器人
-行为，再把控制程序写道实体机器人上，控制机器人的行为。这个正好符合我们需要的“已
-知的，成熟稳定的概念空间”的需要。
+为此我们就需要把概念落地到一个已知的，成熟稳定的概念空间。这个深入一点，就会看
+到它的基础是MuJoCo。这是一个开源机器人模拟程序，通过刚体和关节等对象描述一个世
+界，不少真实机器人都提供兼容它的实体定义（称为MJCF），你可以用这个定义让MuJoCo
+模拟它在某个被定义的世界中的行为，静态的模型定义在mjModel中，运行的行为模拟在
+mjData中，你每次调用一个mj_step()更新一步，然后可以从mjData中读取数据，或者从
+mjData.ctrl中写入控制行为，改变后面的mj_step()结果。
 
-然后我们就可以围绕这MuJoCo来分析Steward自身做了什么加工了，这样我们会构造出它私
-有的概念：
+用这个方法你可以模拟调试你的机器人控制算法，调试完成后在写到实体机器人上。这个
+MuJoCo的空间正好符合我们的需要的“已知的，成熟稳定的概念空间”这个诉求。我们如果
+对这个黑盒没有形成整体印象，可以先去单独研究这个基础。
+
+然后我们就可以围绕这MuJoCo来分析Steward自身做了什么加工了。从这个角度去调研，
+我们会提取出如下概念：
 
 * Asset（资产）：可以复用的零件模板，比如几何体，惯性体，关节等。用户通过
   generator，import-mjcf, import-usd等方式生成，用来作为场景定义的单位使用。本
-  质上，是可以用更高层的抽象（比如桌子，碗）的定义取代MuJoCo的具体形状的定义。
+  质上，是可以用更高层的抽象（比如桌子，碗）定义取代MuJoCo的具体形状的定义。
 
-* Scene spec：定义场景信息，用户通过json定义规定场景的样子：{name, entities:
-  [{id, asset, at/on/in}], regions}。（实际上里面可以附带任务要求，编译成
-  Scenario）
+* Scene Spec：定义场景信息，用户通过json定义规定场景的样子：{name, entities:
+  [{id, asset, at/on/in}], regions}。（实际上这里加入了后面提到的Scenario的一
+  些定义的，这算是变体，我们研究“根信息”的时候先忽略这种变体的。）
 
-* Scene（世界定义）：Scene spec用compose-scene工具编译的结果
+* Scene（世界定义）：Scene Spec用compose-scene工具编译的结果
 
 * Scenario（场景）：带任务和要求的Scene：{name, scene, robots, task, phase?,
-  goal?, mission?, missionConfig?}
+  goal?, mission?, missionConfig?}。在引入LLM前，所谓任务知识一个字符串，而
+  目标（goal）是一组rule，用来检查一些固定的要求是否达成，比如
+  palcement / supported /holding /visible / region / jonit / ... 这些谓词是否
+  成立。
 
-* Embodiment（本体）：机器人模型+运动配置，在embodiments/\*.yaml中定义
+* Embodiment（本体）：机器人模型+运动配置，独立给作为机器人的世界实体的额外属
+  性配置。类似Asset，是Steward对机器人的高层封装，以便可以对机器人下高层语义的
+  命令，而不是直接下MuJoCo的ctrl命令。
 
-简单说，Steward自己定义了一套可以翻译成MJCF的高层物品抽象，可以用这个抽象定义
-世界，然后把这个世界发给MuJoCo，让MuJoCo推理世界行为，这个过程中世界中的摄像头
-会捕获图像给机器人，机器人通过算法从图像中还原这个世界定义，然后决策发出高层指
-令，这些高层指令翻译成MuJoCo的控制参数，改变关节的行为，最终改变世界的运行方向。
+这里的数据结构最大的发明是用高层的数据描述取代了MuJoCo的mjModel/mjData细节描述，
+从而可以用接近自然语言的方式直接描述世界当前的样子。这个格式成为SceneStage，呈
+现在世界定义者眼中就是WS，呈现在机器人眼中，就是ES。
 
-由于WS和ES可以持续采样，就可以在这里插入一个Observer，持续比较两者而差距，持续
-优化机器人的行为策略了。
+所以，这个模拟器的高层循环就是用Asset定义WS，然后用MuJoCo模拟世界的推进，提取
+相机的输出，使用图形学算法还原机器人的ES，让机器人基于高层语言下命令，驱动模拟
+循环。然后从上帝视角（Observer）持续比较这个高层的WS和ES的差距。这个差距看起来
+是这样的：::
 
-这个时候再组织成图，就是这样的了：
+  {"robot": "w:robot-1", "t": 0.0, "esVersion": 2, "phase": "phase1", 
+   "gtObjects": 8, "esObjects": 5, "matchedObjects": 5, "recall": 0.625,
+   "falsePositives": 0, "meanPositionErrorM": 0.0136, "maxPositionErrorM": 0.0235,
+   "meanSizeErrorM": 0.0125, "meanNees3": 0.111, "categoryAccuracy": 0.8,
+   "wallsMatched": 1,
+   "matches": {"e:4": "w:table-1", "e:2": "w:bowl-1", "e:6": "w:cabinet-1/drawer",
+               "e:3": "w:cabinet-1", "e:5": "w:cup-1", "e:7": "w:room/wall_east"},
+   "nestedBowlSupports": 0, "gtNestedBowlSupports": 0, "nestedBowlSupportRecall": null,
+   "drawersTracked": 1, "gtDrawers": 1, "drawerContentsTracked": 1,
+   "gtDrawerContents": 0, "drawerContentRecall": null, "selfPositionErrorM": 0.0018,
+   "selfYawErrorRad": 0.0015}
 
-.. mermaid::
+核心就是那个matches，e:N是机器人认知的实体，w:XXX是世界原本的定义。我们定义出
+这个视图，这个软件的上限我们也看到了：关键它的定义是否真的能代表现实，否则就是
+自己YY。其他所有的算法，设计……都要向这个概念对齐
 
-   flowchart LR
-      subgraph IN["用户输入"]
-        A["Asset JSON"]
-        SS["Scene spec JSON"]
-        SC["Scenario JSON"]
-        CFG["运行配置"]
-      end
-      A --> W
-      SS -->|"compose-scene"| W["Scene JSON<br/>SceneState (world)"]
-      W -->|"build_mjcf"| MJ["MJCF"]
-      W --> HOST["Host"]
-      SC --> HOST
-      HOST --> MJ
-      MJ --> SIM["mjModel / mjData"]
-      SIM -->|"mj_step"| SIM
-      SIM -->|"渲染 + 打包"| F["SensorFrame"]
-      F --> ER["Ego Runtime"]
-      ER --> ES["ES"]
-      ES --> T["Mission + ESim"]
-      T --> CMD["Command"]
-      CMD --> SIM
-      ES --> OBS["Observer"]
-      W --> OBS
-      SIM --> OUT["Console / Goal / Reports"]
-      OBS --> OUT
+整个核心加工过程可以这样建模：
 
-你看，我们拿着这个“根”概念，再去对应模块图也好，Use Case图也好，我们就能对应那
-个行为了。
+.. image:: _static/nm-paste-用一个例子深入解释视图建模要领-20261211-172332-e39ba4cd.png
 
-从这里可以看出，一个视图需要封闭，就需要我们清晰看到我们到底抽象了什么特征，这
-个特征虽然只是大量细节的“总结”，但是否符合这个特征是清晰的。你不能靠“就那些”来
-忽略这个特征本身。
+由于有了接近自然语言的世界定义，我们就有了让LLM介入的接口了。这就是另一个视图
+了。分析LLM介入这个视图的时候，下面这个视图就成了黑盒，我们就只谈怎么处理
+SceneState，而不需要再解释MuJuCo有关的细节了。
+
 
 小结
 ====
@@ -458,4 +455,4 @@ AI）自己都不见得知道什么意思。而设计，特别是高层设计，
 * 视图不是信息的堆砌，而是根信息的选择。
 * 视图是单个观察视角，选择视角的目的就是简化和封闭。
 * 要设计，不要总结。或者说，不要做没有设计的总结。
-* 不要用“大”，“就那些”这些概念去构建视图。
+* 不要用“大”去构建视图。
